@@ -1,0 +1,2142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>动感跑酷 - 身体控制英语学习</title>
+    <meta name="description" content="单文件版跑酷英语游戏，支持体感、键盘、触控与 Excel 词库导入导出。">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            color-scheme: dark;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #020617;
+            color: #fff;
+            font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+        }
+
+        body.is-shaking {
+            animation: shake 0.3s ease-in-out;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-10px, 10px); }
+            50% { transform: translate(10px, -10px); }
+            75% { transform: translate(-5px, 5px); }
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 8px;
+            cursor: pointer;
+            background: #1e293b;
+            border-radius: 4px;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 24px;
+            height: 24px;
+            margin-top: -8px;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            background: #3b82f6;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);
+            cursor: pointer;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 999px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+    </style>
+</head>
+<body>
+    <div id="setup-screen" class="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-slate-950 to-slate-950 p-6">
+        <div class="w-full max-w-2xl">
+            <div class="mb-8 flex flex-col items-center justify-center gap-2 text-center sm:flex-row sm:gap-4">
+                <div class="rounded-2xl bg-blue-600 p-3 shadow-lg shadow-blue-500/20">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-white"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                </div>
+                <div>
+                    <h1 class="text-4xl font-black italic tracking-tight text-white">
+                        动感 <span class="text-blue-500">跑酷</span>
+                    </h1>
+                    <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
+                        支持：摄像头追踪 | 左右方向键 | 点击或触摸屏幕两侧
+                    </p>
+                </div>
+            </div>
+
+            <div class="rounded-3xl border border-slate-800 bg-slate-900 p-8 shadow-2xl">
+                <div class="mb-6 flex items-center gap-2 text-sm font-medium text-slate-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                    <span>在下方粘贴词组列表（英文短语 + 空格/Tab + 中文）</span>
+                </div>
+
+                <div class="mb-6 flex flex-wrap gap-3">
+                    <div class="mb-1 flex w-full items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                        快捷词组预设（每组 30 词）
+                    </div>
+                    <button type="button" data-preset="0" class="preset-button rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-300 transition-all hover:border-blue-500/50 hover:bg-blue-900/40 hover:text-blue-400 active:scale-95">基础词汇</button>
+                    <button type="button" data-preset="1" class="preset-button rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-300 transition-all hover:border-blue-500/50 hover:bg-blue-900/40 hover:text-blue-400 active:scale-95">动物世界</button>
+                    <button type="button" data-preset="2" class="preset-button rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-300 transition-all hover:border-blue-500/50 hover:bg-blue-900/40 hover:text-blue-400 active:scale-95">运动健康</button>
+                </div>
+
+                <div class="mb-6 flex flex-wrap gap-3">
+                    <div class="mb-1 flex w-full items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                        自定义词库管理
+                    </div>
+                    <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-300 transition-all hover:border-emerald-500/50 hover:bg-emerald-900/40 hover:text-emerald-400 active:scale-95">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                        上传 Excel
+                        <input id="excel-upload" type="file" accept=".xlsx,.xls" class="hidden">
+                    </label>
+                    <button id="download-excel" type="button" class="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-bold text-slate-300 transition-all hover:border-amber-500/50 hover:bg-amber-900/40 hover:text-amber-400 active:scale-95">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        下载 Excel
+                    </button>
+                </div>
+
+                <textarea id="word-input" class="mb-6 h-40 w-full resize-none rounded-2xl border-2 border-slate-700 bg-slate-800 p-6 font-mono text-lg text-white transition-colors placeholder-slate-600 focus:border-blue-500 focus:outline-none" placeholder="Apple 苹果&#10;Good morning 早上好&#10;turn left 左转"></textarea>
+
+                <div class="mb-8">
+                    <div class="mb-4 flex items-center justify-between">
+                        <div class="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                            游戏难度
+                        </div>
+                        <div id="difficulty-display" class="text-lg font-black text-blue-400">普通（5秒）</div>
+                    </div>
+                    <input id="time-slider" type="range" min="1" max="8" step="0.5" value="5">
+                    <div class="mt-2 flex justify-between text-[10px] font-bold uppercase tracking-tighter text-slate-500">
+                        <span>困难（1秒）</span>
+                        <span>普通（5秒）</span>
+                        <span>简单（8秒）</span>
+                    </div>
+                </div>
+
+                <div class="mb-8">
+                    <div class="mb-4 flex items-center justify-between">
+                        <div class="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                            背景音量
+                        </div>
+                        <div id="volume-display" class="text-lg font-black text-blue-400">50%</div>
+                    </div>
+                    <input id="volume-slider" type="range" min="0" max="1" step="0.05" value="0.5">
+                </div>
+
+                <div class="mb-8 rounded-2xl border border-slate-700 bg-slate-800/70 px-5 py-4">
+                    <div class="flex items-center justify-between gap-4">
+                        <div>
+                            <div class="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-slate-300">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-blue-400"><path d="M12 6v12"></path><path d="M17 10a5 5 0 0 1 0 4"></path><path d="M7 10a5 5 0 0 0 0 4"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path><path d="M4.93 4.93a10 10 0 0 0 0 14.14"></path></svg>
+                                单词朗读
+                            </div>
+                            <p class="mt-1 text-xs text-slate-500">默认开启：优先本地系统朗读；若失败，自动改用多个联网发音源。</p>
+                        </div>
+                        <label class="relative inline-flex cursor-pointer items-center">
+                            <input id="speech-toggle" type="checkbox" class="peer sr-only" checked>
+                            <div class="h-7 w-14 rounded-full bg-slate-600 transition-colors peer-checked:bg-blue-500 peer-focus:outline-none after:absolute after:left-[4px] after:top-[4px] after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform after:content-[''] peer-checked:after:translate-x-7"></div>
+                        </label>
+                    </div>
+                    <div class="mt-4 flex flex-wrap items-center gap-3">
+                        <button id="test-speech-button" type="button" class="rounded-xl border border-blue-500/40 bg-blue-600/20 px-4 py-2 text-sm font-bold text-blue-200 transition-all hover:bg-blue-600/35 active:scale-95">
+                            测试朗读 Apple
+                        </button>
+                        <span id="speech-status" class="text-xs font-bold text-slate-500">优先本地朗读；本地失败会自动尝试有道/Google联网发音。背景音乐保持原音量。</span>
+                    </div>
+                </div>
+
+                <button id="start-button" type="button" class="flex w-full items-center justify-center gap-3 rounded-2xl bg-blue-600 py-5 text-xl font-bold text-white shadow-xl shadow-blue-600/20 transition-all hover:bg-blue-500 active:scale-95">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                    <span>开始任务</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-hud" class="hidden">
+        <div id="game-canvas-container" class="absolute inset-0"></div>
+        <div id="flash-overlay" class="pointer-events-none fixed inset-0 z-[60] transition-colors duration-200"></div>
+
+        <button id="quit-button" type="button" class="group fixed left-4 top-4 z-[70] flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/50 p-4 text-slate-400 backdrop-blur-md transition-all hover:bg-slate-800 hover:text-white active:scale-95 sm:left-10 sm:top-10">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            <span class="hidden text-xs font-bold uppercase tracking-widest group-hover:block">返回设置</span>
+        </button>
+
+        <div class="pointer-events-none fixed left-1/2 top-6 z-[70] w-full max-w-4xl -translate-x-1/2 px-4 text-center sm:top-10">
+            <p class="mb-4 text-sm font-black uppercase tracking-[0.4em] text-blue-400 drop-shadow-md">当前目标</p>
+            <div class="rounded-[3.5rem] border-2 border-white/10 bg-slate-900/90 px-6 py-6 shadow-[0_0_120px_rgba(0,0,0,0.8)] backdrop-blur-3xl sm:px-14 sm:py-8">
+                <h2 id="hud-en-word" class="text-3xl font-black italic leading-tight tracking-tighter text-white drop-shadow-[0_10px_30px_rgba(0,0,0,0.5)] sm:text-5xl md:text-[4.5rem]">
+                    Word
+                </h2>
+                <div class="mx-auto mt-8 h-3 w-[90%] overflow-hidden rounded-full border border-white/5 bg-white/10">
+                    <div id="hud-progress" class="h-full bg-gradient-to-r from-blue-500 via-indigo-400 to-blue-600 shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="pointer-events-none fixed right-4 top-6 z-[70] text-right sm:right-10 sm:top-10">
+            <p class="mb-1 text-sm font-black uppercase tracking-widest text-slate-500">得分</p>
+            <div id="hud-score" class="text-6xl font-black tabular-nums text-white drop-shadow-[0_4px_15px_rgba(59,130,246,0.5)] sm:text-8xl">0</div>
+        </div>
+
+        <div class="fixed bottom-4 left-4 z-[70] h-32 w-44 overflow-hidden rounded-[1.5rem] border-4 border-slate-800/80 bg-black/40 shadow-2xl backdrop-blur-sm sm:bottom-6 sm:left-6 sm:h-48 sm:w-64 sm:rounded-[2rem]">
+            <video id="webcam-video" class="h-full w-full scale-x-[-1] object-cover" playsinline webkit-playsinline="true" muted autoplay></video>
+            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-blue-600/90 px-4 py-1.5 text-[10px] font-bold tracking-tighter text-white shadow-lg">
+                体感追踪中
+            </div>
+        </div>
+
+        <div class="fixed bottom-6 right-4 z-[70] flex gap-4 text-xs font-black uppercase tracking-[0.25em] text-slate-500 drop-shadow-lg sm:right-8">
+            <div class="flex items-center gap-1"><div class="h-2 w-2 rounded-full bg-blue-500"></div>左边</div>
+            <div class="flex items-center gap-1"><div class="h-2 w-2 rounded-full bg-red-500"></div>右边</div>
+        </div>
+    </div>
+
+    <div id="game-over-screen" class="hidden fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-900 p-4">
+        <div class="my-8 w-full max-w-md rounded-3xl border border-slate-700 bg-slate-800 p-8 text-center shadow-2xl">
+            <div class="mb-6 flex justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-yellow-400"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
+            </div>
+            <h1 class="mb-2 text-4xl font-black tracking-tight text-white">任务完成</h1>
+            <p class="mb-6 text-lg text-slate-400">你完成了一次出色的练习！</p>
+
+            <div class="mb-6 rounded-2xl border border-slate-700 bg-slate-900 p-6">
+                <div class="mb-1 text-sm font-bold uppercase tracking-widest text-slate-500">总得分</div>
+                <div id="final-score" class="text-6xl font-black text-blue-400">0</div>
+            </div>
+
+            <div id="wrong-words-section" class="hidden mb-8 text-left">
+                <div class="mb-3 flex items-center justify-between">
+                    <h3 class="text-xs font-black uppercase tracking-widest text-slate-400">需要加强的单词</h3>
+                    <button id="copy-btn" type="button" class="flex items-center gap-1 rounded-full bg-slate-700 px-3 py-1 text-[10px] font-bold text-slate-300 transition-colors hover:bg-slate-600">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path></svg>
+                        <span>复制全部</span>
+                    </button>
+                </div>
+                <div id="wrong-words-list" class="max-h-48 overflow-y-auto rounded-2xl border border-slate-700/50 bg-slate-900/50 p-4 text-sm"></div>
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2">
+                <button id="play-again-button" type="button" class="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 text-lg font-bold text-white shadow-lg transition-all hover:from-blue-500 hover:to-indigo-500 active:scale-95">
+                    再玩一次
+                </button>
+                <button id="back-to-setup-button" type="button" class="rounded-xl border border-slate-600 bg-slate-700 px-6 py-4 text-lg font-bold text-slate-100 transition-all hover:bg-slate-600 active:scale-95">
+                    返回设置
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <audio id="bg-music" loop preload="auto">
+        <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3" type="audio/mpeg">
+    </audio>
+
+    <script>
+        (function () {
+            const PRESETS = [
+                { name: "基础词汇", data: "Apple 苹果\nBanana 香蕉\nComputer 电脑\nStrawberry 草莓\nOrange 橙子\nKeyboard 键盘\nPhone 手机\nCoffee 咖啡\nWater 水\nMusic 音乐\nBook 书\nChair 椅子\nTable 桌子\nWindow 窗户\nDoor 门\nSchool 学校\nHouse 房子\nCar 汽车\nPlane 飞机\nTrain 火车\nSun 太阳\nMoon 月亮\nStar 星星\nCloud 云\nRain 雨\nSnow 雪\nWind 风\nFire 火\nEarth 地球\nOcean 海洋" },
+                { name: "动物世界", data: "Lion 狮子\nTiger 老虎\nElephant 大象\nGiraffe 长颈鹿\nMonkey 猴子\nRabbit 兔子\nCat 猫\nDog 狗\nBird 鸟\nSnake 蛇\nBear 熊\nWolf 狼\nFox 狐狸\nDeer 鹿\nZebra 斑马\nHippo 河马\nRhino 犀牛\nPanda 熊猫\nKoala 考拉\nKangaroo 袋鼠\nWhale 鲸鱼\nDolphin 海豚\nShark 鲨鱼\nOctopus 章鱼\nPenguin 企鹅\nEagle 老鹰\nOwl 猫头鹰\nParrot 鹦鹉\nBee 蜜蜂\nButterfly 蝴蝶" },
+                { name: "运动健康", data: "Running 跑步\nSwimming 游泳\nBasketball 篮球\nFootball 足球\nTennis 网球\nYoga 瑜伽\nFitness 健身\nCycle 骑行\nWalk 散步\nJump 跳跃\nBoxing 拳击\nHiking 徒步\nClimbing 攀岩\nSkiing 滑雪\nSurfing 冲浪\nSkating 滑冰\nGolf 高尔夫\nVolleyball 排球\nBadminton 羽毛球\nBaseball 棒球\nHealth 健康\nMuscle 肌肉\nEnergy 能量\nHeart 心脏\nBreath 呼吸\nSleep 睡眠\nDiet 饮食\nFruit 水果\nVeggie 蔬菜\nVitamin 维生素" }
+            ];
+
+            const STORAGE_KEY = "runner_wrong_bank";
+            const LANE_X = 4.5;
+            const SPAWN_Z = -100;
+            const PLAYER_Z = 0;
+            const LERP_FACTOR = 0.12;
+            const COLLISION_THRESHOLD = 3.5;
+
+            const dom = {
+                body: document.body,
+                setupScreen: document.getElementById("setup-screen"),
+                gameHud: document.getElementById("game-hud"),
+                gameOverScreen: document.getElementById("game-over-screen"),
+                wordInput: document.getElementById("word-input"),
+                difficultyDisplay: document.getElementById("difficulty-display"),
+                volumeDisplay: document.getElementById("volume-display"),
+                timeSlider: document.getElementById("time-slider"),
+                volumeSlider: document.getElementById("volume-slider"),
+                speechToggle: document.getElementById("speech-toggle"),
+                testSpeechButton: document.getElementById("test-speech-button"),
+                speechStatus: document.getElementById("speech-status"),
+                startButton: document.getElementById("start-button"),
+                quitButton: document.getElementById("quit-button"),
+                playAgainButton: document.getElementById("play-again-button"),
+                backToSetupButton: document.getElementById("back-to-setup-button"),
+                copyButton: document.getElementById("copy-btn"),
+                downloadExcelButton: document.getElementById("download-excel"),
+                excelUpload: document.getElementById("excel-upload"),
+                presetButtons: Array.from(document.querySelectorAll(".preset-button")),
+                gameCanvasContainer: document.getElementById("game-canvas-container"),
+                flashOverlay: document.getElementById("flash-overlay"),
+                hudEnWord: document.getElementById("hud-en-word"),
+                hudProgress: document.getElementById("hud-progress"),
+                hudScore: document.getElementById("hud-score"),
+                finalScore: document.getElementById("final-score"),
+                wrongWordsSection: document.getElementById("wrong-words-section"),
+                wrongWordsList: document.getElementById("wrong-words-list"),
+                webcamVideo: document.getElementById("webcam-video"),
+                bgMusic: document.getElementById("bg-music")
+            };
+
+            const state = {
+                wordList: [],
+                wrongWordsThisRun: [],
+                missionTime: 5,
+                score: 0,
+                currentIndex: 0,
+                targetX: 0,
+                isGameOver: false,
+                readWordAloud: true,
+                activeView: "setup",
+                lastSessionText: "",
+                lastSessionTime: 5
+            };
+
+            const runtime = {
+                scene: null,
+                camera: null,
+                renderer: null,
+                player: null,
+                limbs: null,
+                track: null,
+                trackTexture: null,
+                skyGroup: null,
+                skyOrbs: [],
+                stars: [],
+                laneRails: [],
+                items: [],
+                particles: [],
+                speedLines: [],
+                audienceMembers: [],
+                audioContext: null,
+                animationFrameId: null,
+                pose: null,
+                mediaStream: null,
+                poseFrameId: null,
+                poseBusy: false,
+                cameraAccessRequested: false,
+                cameraAccessGranted: false,
+                speechVoice: null,
+                speechUnlocked: false,
+                speechVoicesReady: false,
+                speechAttemptToken: 0,
+                speechFallbackAudio: null,
+                speechNetworkUnlocked: false,
+                speechSilentAudioUrl: null,
+                speechLastStatus: "",
+                windowListeners: [],
+                canvasListeners: []
+            };
+
+            function initialize() {
+                applyPreset(0);
+                updateDifficultyDisplay(dom.timeSlider.value);
+                updateVolumeDisplay(dom.volumeSlider.value);
+                initializeSpeech();
+                bindEvents();
+                switchView("setup");
+                requestCameraAccess();
+                window.addEventListener("beforeunload", releaseCameraStream);
+            }
+
+            function bindEvents() {
+                dom.presetButtons.forEach((button) => {
+                    button.addEventListener("click", () => {
+                        applyPreset(Number(button.dataset.preset));
+                    });
+                });
+
+                dom.timeSlider.addEventListener("input", function () {
+                    updateDifficultyDisplay(this.value);
+                });
+
+                dom.volumeSlider.addEventListener("input", function () {
+                    updateVolumeDisplay(this.value);
+                });
+
+                dom.speechToggle.addEventListener("change", function () {
+                    state.readWordAloud = this.checked;
+                    if (!this.checked) {
+                        stopSpeech();
+                        setSpeechStatus("朗读已关闭。", "muted");
+                    } else {
+                        prepareSpeechAfterUserGesture();
+                        setSpeechStatus("朗读已开启，建议点“测试朗读 Apple”。", "info");
+                    }
+                });
+
+                if (dom.testSpeechButton) {
+                    dom.testSpeechButton.addEventListener("click", function () {
+                        state.readWordAloud = true;
+                        dom.speechToggle.checked = true;
+                        prepareSpeechAfterUserGesture();
+                        unlockNetworkAudioElement();
+                        setSpeechStatus("正在测试 Apple：先试本地，若无声会自动切换联网……", "info");
+                        speakEnglishWord("Apple", { forceFallbackAfterMs: 650, showStatus: true });
+                    });
+                }
+
+                document.addEventListener("pointerdown", function () {
+                    prepareSpeechAfterUserGesture();
+                }, { capture: true });
+
+                dom.startButton.addEventListener("click", startGame);
+                dom.quitButton.addEventListener("click", returnToSetup);
+                dom.playAgainButton.addEventListener("click", replayGame);
+                dom.backToSetupButton.addEventListener("click", returnToSetup);
+                dom.copyButton.addEventListener("click", copyWrongWords);
+                dom.downloadExcelButton.addEventListener("click", handleExcelDownload);
+                dom.excelUpload.addEventListener("change", handleExcelUpload);
+            }
+
+            function applyPreset(index) {
+                if (!PRESETS[index]) return;
+                dom.wordInput.value = PRESETS[index].data;
+            }
+
+            function updateDifficultyDisplay(value) {
+                const time = Number(value);
+                let label = "普通";
+                if (time <= 2) label = "极难";
+                else if (time <= 4) label = "困难";
+                else if (time >= 6.5) label = "简单";
+                dom.difficultyDisplay.textContent = label + "（" + time + "秒）";
+            }
+
+            function updateVolumeDisplay(value) {
+                const volume = Number(value);
+                dom.volumeDisplay.textContent = Math.round(volume * 100) + "%";
+                dom.bgMusic.volume = volume;
+            }
+
+            function initializeSpeech() {
+                state.readWordAloud = Boolean(dom.speechToggle.checked);
+                if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+                    console.warn("当前浏览器不支持系统语音播报，将尝试使用联网朗读。注意：联网朗读需要网络连接。");
+                    setSpeechStatus("系统朗读不可用，将尝试联网朗读。", "warn");
+                    return;
+                }
+
+                loadSpeechVoices(2500).then(function () {
+                    selectPreferredSpeechVoice();
+                    if (runtime.speechVoice) {
+                        setSpeechStatus("已找到英文语音：" + runtime.speechVoice.name, "ok");
+                    } else {
+                        setSpeechStatus("没有找到英文语音，会尝试浏览器默认语音或联网朗读。", "warn");
+                    }
+                });
+
+                window.speechSynthesis.addEventListener("voiceschanged", function () {
+                    runtime.speechVoicesReady = true;
+                    selectPreferredSpeechVoice();
+                });
+            }
+
+            function setSpeechStatus(message, type) {
+                runtime.speechLastStatus = message;
+                if (!dom.speechStatus) return;
+                dom.speechStatus.textContent = message;
+                dom.speechStatus.className = "text-xs font-bold " + (
+                    type === "ok" ? "text-emerald-400" :
+                    type === "warn" ? "text-amber-300" :
+                    type === "error" ? "text-red-300" :
+                    type === "muted" ? "text-slate-500" :
+                    "text-blue-300"
+                );
+            }
+
+            function loadSpeechVoices(timeoutMs) {
+                if (!("speechSynthesis" in window)) return Promise.resolve([]);
+
+                const existing = window.speechSynthesis.getVoices();
+                if (existing && existing.length) {
+                    runtime.speechVoicesReady = true;
+                    return Promise.resolve(existing);
+                }
+
+                return new Promise(function (resolve) {
+                    let finished = false;
+                    const finish = function () {
+                        if (finished) return;
+                        finished = true;
+                        window.speechSynthesis.removeEventListener("voiceschanged", finish);
+                        const voices = window.speechSynthesis.getVoices();
+                        runtime.speechVoicesReady = Boolean(voices && voices.length);
+                        resolve(voices || []);
+                    };
+
+                    window.speechSynthesis.addEventListener("voiceschanged", finish);
+                    setTimeout(finish, timeoutMs || 1800);
+                });
+            }
+
+            function selectPreferredSpeechVoice() {
+                if (!("speechSynthesis" in window)) return null;
+
+                const voices = window.speechSynthesis.getVoices();
+                if (!voices.length) return null;
+
+                const preferredNames = [
+                    "Microsoft Aria",
+                    "Microsoft Jenny",
+                    "Microsoft Zira",
+                    "Google US English",
+                    "Samantha",
+                    "Ava",
+                    "Allison",
+                    "Victoria",
+                    "Serena",
+                    "Karen",
+                    "Moira",
+                    "Tessa",
+                    "Siri Female"
+                ];
+
+                const englishVoices = voices.filter(function (voice) {
+                    return /^en(-|_|$)/i.test(voice.lang || "");
+                });
+                const candidates = englishVoices.length ? englishVoices : voices;
+
+                runtime.speechVoice = candidates.find(function (voice) {
+                    return preferredNames.some(function (name) {
+                        return (voice.name || "").toLowerCase().includes(name.toLowerCase());
+                    });
+                }) || candidates.find(function (voice) {
+                    return /female|zira|jenny|aria|samantha|ava|victoria|serena|karen|moira|tessa/i.test(voice.name || "");
+                }) || candidates[0] || null;
+
+                return runtime.speechVoice;
+            }
+
+            function stopSpeech() {
+                if ("speechSynthesis" in window) {
+                    try {
+                        window.speechSynthesis.cancel();
+                    } catch (error) {}
+                }
+
+                if (runtime.speechFallbackAudio) {
+                    try {
+                        runtime.speechFallbackAudio.pause();
+                        runtime.speechFallbackAudio.currentTime = 0;
+                    } catch (error) {}
+                }
+            }
+
+            function prepareSpeechAfterUserGesture() {
+                if (!state.readWordAloud) return;
+
+                // 必须在用户点击/触摸的同一个动作里预解锁 HTMLAudioElement。
+                // 否则等本地朗读超时后再 play() 联网音频，Netlify 域名下更容易被浏览器当作自动播放拦截。
+                unlockNetworkAudioElement();
+
+                if (runtime.speechUnlocked) return;
+
+                runtime.speechUnlocked = true;
+                loadSpeechVoices(1200).then(function () {
+                    selectPreferredSpeechVoice();
+                });
+
+                if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+                    try {
+                        window.speechSynthesis.resume();
+                        // 不再 speak 一个空白后立刻 cancel；一些浏览器会因此把后续朗读队列卡住。
+                    } catch (error) {
+                        console.warn("语音解锁失败：", error);
+                    }
+                }
+            }
+
+            function createSilentWavUrl() {
+                if (runtime.speechSilentAudioUrl) return runtime.speechSilentAudioUrl;
+
+                const sampleRate = 8000;
+                const seconds = 0.12;
+                const samples = Math.floor(sampleRate * seconds);
+                const buffer = new ArrayBuffer(44 + samples * 2);
+                const view = new DataView(buffer);
+                const writeString = function (offset, text) {
+                    for (let i = 0; i < text.length; i += 1) {
+                        view.setUint8(offset + i, text.charCodeAt(i));
+                    }
+                };
+
+                writeString(0, "RIFF");
+                view.setUint32(4, 36 + samples * 2, true);
+                writeString(8, "WAVE");
+                writeString(12, "fmt ");
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true);
+                view.setUint16(22, 1, true);
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate * 2, true);
+                view.setUint16(32, 2, true);
+                view.setUint16(34, 16, true);
+                writeString(36, "data");
+                view.setUint32(40, samples * 2, true);
+
+                runtime.speechSilentAudioUrl = URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+                return runtime.speechSilentAudioUrl;
+            }
+
+            function getNetworkSpeechAudio() {
+                const audio = runtime.speechFallbackAudio || new Audio();
+                runtime.speechFallbackAudio = audio;
+                audio.preload = "auto";
+                audio.volume = 1;
+                audio.setAttribute("playsinline", "true");
+                audio.setAttribute("webkit-playsinline", "true");
+
+                // 注意：不要设置 crossOrigin="anonymous"。
+                // Google/有道这类 TTS 地址通常不返回 CORS 头；设置 crossOrigin 反而会导致 Netlify 上加载失败。
+                try {
+                    audio.removeAttribute("crossorigin");
+                    audio.crossOrigin = null;
+                } catch (error) {}
+
+                try {
+                    audio.referrerPolicy = "no-referrer";
+                } catch (error) {}
+
+                return audio;
+            }
+
+            function unlockNetworkAudioElement() {
+                if (runtime.speechNetworkUnlocked) return;
+
+                try {
+                    const audio = getNetworkSpeechAudio();
+                    runtime.speechNetworkUnlocked = true;
+                    audio.pause();
+                    audio.volume = 0;
+                    audio.src = createSilentWavUrl();
+                    audio.load();
+                    const playPromise = audio.play();
+
+                    if (playPromise && typeof playPromise.then === "function") {
+                        playPromise.then(function () {
+                            setTimeout(function () {
+                                try {
+                                    audio.pause();
+                                    audio.currentTime = 0;
+                                    audio.volume = 1;
+                                } catch (error) {}
+                            }, 40);
+                        }).catch(function (error) {
+                            runtime.speechNetworkUnlocked = false;
+                            audio.volume = 1;
+                            console.warn("联网音频预解锁失败：", error);
+                        });
+                    } else {
+                        audio.volume = 1;
+                    }
+                } catch (error) {
+                    runtime.speechNetworkUnlocked = false;
+                    console.warn("联网音频预解锁初始化失败：", error);
+                }
+            }
+
+            function unlockSpeechSynthesis() {
+                prepareSpeechAfterUserGesture();
+            }
+
+            function pauseMusicForSpeech() {
+                // 按用户要求：朗读时背景音乐保持原音量，不暂停、不降低。
+            }
+
+            function resumeMusicAfterSpeech(token) {
+                // 按用户要求：背景音乐没有被改动，因此不需要恢复。
+            }
+
+            function buildNetworkSpeechSources(word) {
+                const encodedWord = encodeURIComponent(word);
+                return [
+                    {
+                        name: "有道美式发音",
+                        url: "https://dict.youdao.com/dictvoice?audio=" + encodedWord + "&type=2"
+                    },
+                    {
+                        name: "Google TTS",
+                        url: "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&q=" + encodedWord
+                    },
+                    {
+                        name: "有道英式发音",
+                        url: "https://dict.youdao.com/dictvoice?audio=" + encodedWord + "&type=1"
+                    }
+                ];
+            }
+
+            function speakViaNetworkAudio(word, token, showStatus, sourceIndex) {
+                sourceIndex = sourceIndex || 0;
+                return new Promise(function (resolve) {
+                    if (!word || token !== runtime.speechAttemptToken) {
+                        resolve(false);
+                        return;
+                    }
+
+                    const sources = buildNetworkSpeechSources(word);
+                    if (sourceIndex >= sources.length) {
+                        const activationHint = runtime.speechNetworkUnlocked ? "" : " 请先点一次页面或“测试朗读 Apple”解锁音频。";
+                        if (showStatus) setSpeechStatus("联网朗读全部失败：请检查网站/标签页是否静音，或换一个网络再试。" + activationHint, "error");
+                        resumeMusicAfterSpeech(token);
+                        resolve(false);
+                        return;
+                    }
+
+                    const source = sources[sourceIndex];
+
+                    try {
+                        const audio = getNetworkSpeechAudio();
+                        audio.volume = 1;
+
+                        try {
+                            audio.pause();
+                            audio.currentTime = 0;
+                        } catch (error) {}
+
+                        let settled = false;
+                        const done = function (ok) {
+                            if (settled) return;
+                            settled = true;
+                            resolve(ok);
+                        };
+
+                        const tryNextSource = function (reason) {
+                            console.warn("联网朗读源失败，尝试下一个：", source.name, reason || "");
+                            audio.onplay = null;
+                            audio.onended = null;
+                            audio.onerror = null;
+                            if (token !== runtime.speechAttemptToken) {
+                                done(false);
+                                return;
+                            }
+                            if (showStatus) setSpeechStatus(source.name + " 不可用，正在尝试其他联网发音……", "warn");
+                            speakViaNetworkAudio(word, token, showStatus, sourceIndex + 1).then(done);
+                        };
+
+                        audio.onplay = function () {
+                            if (token !== runtime.speechAttemptToken) return;
+                            if (showStatus) setSpeechStatus("联网朗读中（" + source.name + "）：" + word, "ok");
+                            done(true);
+                        };
+                        audio.onended = function () {
+                            resumeMusicAfterSpeech(token);
+                        };
+                        audio.onerror = function () {
+                            tryNextSource("audio error");
+                        };
+
+                        audio.src = source.url;
+                        audio.load();
+
+                        if (showStatus) setSpeechStatus("正在尝试联网朗读（" + source.name + "）……", "warn");
+                        const playPromise = audio.play();
+                        if (playPromise && typeof playPromise.catch === "function") {
+                            playPromise.catch(function (error) {
+                                tryNextSource(error && (error.name || error.message) ? (error.name || error.message) : error);
+                            });
+                        }
+
+                        setTimeout(function () {
+                            if (!settled) {
+                                tryNextSource("timeout");
+                            }
+                        }, 2600);
+                    } catch (error) {
+                        console.warn("联网朗读初始化失败：", error);
+                        if (showStatus) setSpeechStatus("联网朗读初始化失败，正在尝试其他发音源……", "warn");
+                        speakViaNetworkAudio(word, token, showStatus, sourceIndex + 1).then(resolve);
+                    }
+                });
+            }
+
+            function speakEnglishWord(word, options) {
+                options = options || {};
+                if (!state.readWordAloud || !word) return;
+
+                const token = ++runtime.speechAttemptToken;
+                const showStatus = options.showStatus !== false;
+                const fallbackAfterMs = typeof options.forceFallbackAfterMs === "number" ? options.forceFallbackAfterMs : 900;
+
+                prepareSpeechAfterUserGesture();
+                stopSpeech();
+                pauseMusicForSpeech();
+
+                let systemStarted = false;
+                let fallbackStarted = false;
+
+                const startFallback = function () {
+                    if (fallbackStarted || token !== runtime.speechAttemptToken) return;
+                    fallbackStarted = true;
+                    speakViaNetworkAudio(word, token, showStatus);
+                };
+
+                if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+                    startFallback();
+                    return;
+                }
+
+                loadSpeechVoices(700).then(function () {
+                    if (token !== runtime.speechAttemptToken) return;
+                    const selectedVoice = runtime.speechVoice || selectPreferredSpeechVoice();
+
+                    try {
+                        window.speechSynthesis.resume();
+                        const utterance = new SpeechSynthesisUtterance(word);
+                        utterance.lang = selectedVoice && selectedVoice.lang ? selectedVoice.lang : "en-US";
+                        utterance.rate = 0.9;
+                        utterance.pitch = 1.08;
+                        utterance.volume = 1;
+
+                        if (selectedVoice) {
+                            utterance.voice = selectedVoice;
+                        }
+
+                        utterance.onstart = function () {
+                            systemStarted = true;
+                            if (showStatus) setSpeechStatus("系统朗读中：" + word, "ok");
+                        };
+
+                        utterance.onend = function () {
+                            resumeMusicAfterSpeech(token);
+                        };
+
+                        utterance.onerror = function (event) {
+                            console.warn("系统朗读失败：", event);
+                            if (showStatus) setSpeechStatus("系统朗读失败，正在改用联网朗读……", "warn");
+                            startFallback();
+                        };
+
+                        window.speechSynthesis.cancel();
+                        window.speechSynthesis.resume();
+                        window.speechSynthesis.speak(utterance);
+
+                        setTimeout(function () {
+                            if (!systemStarted && token === runtime.speechAttemptToken) {
+                                if (showStatus) setSpeechStatus("系统朗读没有启动，正在改用联网朗读……", "warn");
+                                try { window.speechSynthesis.cancel(); } catch (error) {}
+                                startFallback();
+                            }
+                        }, fallbackAfterMs);
+                    } catch (error) {
+                        console.warn("系统朗读初始化失败：", error);
+                        if (showStatus) setSpeechStatus("系统朗读初始化失败，正在改用联网朗读……", "warn");
+                        startFallback();
+                    }
+                });
+            }
+
+            function parseWordLine(line) {
+                const normalized = line.trim();
+                if (!normalized) return null;
+
+                const tabMatch = normalized.match(/^(.+?)\t+(.+)$/);
+                if (tabMatch) {
+                    return { en: tabMatch[1].trim(), zh: tabMatch[2].trim() };
+                }
+
+                const multiSpaceMatch = normalized.match(/^(.+?)\s{2,}(.+)$/);
+                if (multiSpaceMatch) {
+                    return { en: multiSpaceMatch[1].trim(), zh: multiSpaceMatch[2].trim() };
+                }
+
+                const parts = normalized.split(/\s+/);
+                if (parts.length < 2) return null;
+
+                return {
+                    en: parts.slice(0, -1).join(" ").trim(),
+                    zh: parts[parts.length - 1].trim()
+                };
+            }
+
+            function parseWordList(text) {
+                return text
+                    .split("\n")
+                    .map(parseWordLine)
+                    .filter(Boolean);
+            }
+
+            function handleExcelUpload(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = function (loadEvent) {
+                    try {
+                        const data = new Uint8Array(loadEvent.target.result);
+                        const workbook = XLSX.read(data, { type: "array" });
+                        const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                        const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                        const wordText = rows
+                            .filter((row) => Array.isArray(row) && row.length >= 2)
+                            .map((row) => String(row[0]).trim() + " " + String(row[1]).trim())
+                            .filter((line) => !line.startsWith(" "))
+                            .join("\n");
+
+                        if (!wordText) {
+                            alert("Excel 文件格式不正确，请确保前两列分别为英文和中文。");
+                            return;
+                        }
+
+                        dom.wordInput.value = wordText;
+                    } catch (error) {
+                        console.error("Excel 解析失败:", error);
+                        alert("Excel 文件读取失败，请检查文件格式。");
+                    } finally {
+                        event.target.value = "";
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            }
+
+            function handleExcelDownload() {
+                const list = parseWordList(dom.wordInput.value);
+                if (!list.length) {
+                    alert("当前词库为空，无法下载。");
+                    return;
+                }
+
+                const sheetData = list.map((pair) => [pair.en, pair.zh]);
+                const worksheet = XLSX.utils.aoa_to_sheet(sheetData);
+                const workbook = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(workbook, worksheet, "词库");
+                XLSX.writeFile(workbook, "单词库.xlsx");
+            }
+
+            function startGame() {
+                const list = parseWordList(dom.wordInput.value);
+                if (!list.length) {
+                    alert("请输入有效的单词对。");
+                    return;
+                }
+
+                prepareSpeechAfterUserGesture();
+                cleanupSession();
+
+                state.wordList = list;
+                state.wrongWordsThisRun = [];
+                state.missionTime = Number(dom.timeSlider.value);
+                state.score = 0;
+                state.currentIndex = 0;
+                state.targetX = 0;
+                state.isGameOver = false;
+                state.lastSessionText = dom.wordInput.value;
+                state.lastSessionTime = state.missionTime;
+
+                dom.hudScore.textContent = "0";
+                dom.flashOverlay.style.backgroundColor = "transparent";
+
+                switchView("playing");
+                syncHud();
+                if (runtime.mediaStream) {
+                    dom.webcamVideo.play().catch(function () {});
+                    initializePoseTracking();
+                } else {
+                    requestCameraAccess(true).then(function (stream) {
+                        if (!stream) return;
+                        if (state.activeView !== "playing" || state.isGameOver || runtime.pose) return;
+                        dom.webcamVideo.play().catch(function () {});
+                        initializePoseTracking();
+                    });
+                }
+                startMusic();
+                initializeThreeScene();
+                spawnItems();
+                runtime.animationFrameId = requestAnimationFrame(gameLoop);
+            }
+
+            function replayGame() {
+                dom.wordInput.value = state.lastSessionText || dom.wordInput.value;
+                dom.timeSlider.value = String(state.lastSessionTime || 5);
+                updateDifficultyDisplay(dom.timeSlider.value);
+                startGame();
+            }
+
+            function returnToSetup() {
+                cleanupSession();
+                switchView("setup");
+            }
+
+            function switchView(view) {
+                state.activeView = view;
+                dom.setupScreen.classList.toggle("hidden", view !== "setup");
+                dom.gameHud.classList.toggle("hidden", view !== "playing");
+                dom.gameOverScreen.classList.toggle("hidden", view !== "gameover");
+            }
+
+            function syncHud() {
+                const currentPair = state.wordList[state.currentIndex];
+                dom.hudEnWord.textContent = currentPair ? formatEnglishWord(currentPair.en) : "Word";
+                dom.hudProgress.style.width = state.wordList.length
+                    ? ((state.currentIndex + 1) / state.wordList.length) * 100 + "%"
+                    : "0%";
+                dom.hudScore.textContent = String(state.score);
+            }
+
+            function formatEnglishWord(word) {
+                if (!word) return "";
+                return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+            }
+
+            function startMusic() {
+                dom.bgMusic.currentTime = 0;
+                dom.bgMusic.volume = Number(dom.volumeSlider.value);
+                dom.bgMusic.play().catch(function (error) {
+                    console.warn("背景音乐播放受限，请先与页面交互：", error);
+                });
+            }
+
+            function stopMusic(withFade) {
+                if (!withFade) {
+                    dom.bgMusic.pause();
+                    dom.bgMusic.currentTime = 0;
+                    dom.bgMusic.volume = Number(dom.volumeSlider.value);
+                    return;
+                }
+
+                let currentVolume = dom.bgMusic.volume;
+                const fadeTimer = setInterval(function () {
+                    if (currentVolume > 0.05) {
+                        currentVolume -= 0.05;
+                        dom.bgMusic.volume = Math.max(currentVolume, 0);
+                        return;
+                    }
+
+                    clearInterval(fadeTimer);
+                    dom.bgMusic.pause();
+                    dom.bgMusic.currentTime = 0;
+                    dom.bgMusic.volume = Number(dom.volumeSlider.value);
+                }, 50);
+            }
+
+            function ensureAudioContext() {
+                if (!runtime.audioContext) {
+                    runtime.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (runtime.audioContext.state === "suspended") {
+                    runtime.audioContext.resume();
+                }
+                return runtime.audioContext;
+            }
+
+            function playSound(type) {
+                try {
+                    const audioContext = ensureAudioContext();
+                    const oscillator = audioContext.createOscillator();
+                    const gain = audioContext.createGain();
+
+                    oscillator.connect(gain);
+                    gain.connect(audioContext.destination);
+
+                    if (type === "success") {
+                        oscillator.type = "sine";
+                        oscillator.frequency.setValueAtTime(880, audioContext.currentTime);
+                        oscillator.frequency.exponentialRampToValueAtTime(1320, audioContext.currentTime + 0.1);
+                        gain.gain.setValueAtTime(0.2, audioContext.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.3);
+                        oscillator.start();
+                        oscillator.stop(audioContext.currentTime + 0.3);
+                    } else {
+                        oscillator.type = "sawtooth";
+                        oscillator.frequency.setValueAtTime(110, audioContext.currentTime);
+                        oscillator.frequency.linearRampToValueAtTime(55, audioContext.currentTime + 0.2);
+                        gain.gain.setValueAtTime(0.1, audioContext.currentTime);
+                        gain.gain.linearRampToValueAtTime(0.01, audioContext.currentTime + 0.2);
+                        oscillator.start();
+                        oscillator.stop(audioContext.currentTime + 0.2);
+                    }
+                } catch (error) {
+                    console.warn("音频初始化失败：", error);
+                }
+            }
+
+            function initializeThreeScene() {
+                runtime.scene = new THREE.Scene();
+                runtime.scene.background = new THREE.Color(0x020617);
+                runtime.scene.fog = new THREE.Fog(0x020617, 55, 150);
+
+                runtime.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
+                runtime.camera.position.set(0, 8.5, 14);
+                runtime.camera.lookAt(0, 2.6, -18);
+
+                runtime.renderer = new THREE.WebGLRenderer({ antialias: true });
+                runtime.renderer.setSize(window.innerWidth, window.innerHeight);
+                runtime.renderer.shadowMap.enabled = true;
+                runtime.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                dom.gameCanvasContainer.appendChild(runtime.renderer.domElement);
+
+                runtime.scene.add(new THREE.AmbientLight(0xa5c8ff, 1.1));
+
+                const hemisphereLight = new THREE.HemisphereLight(0x7dd3fc, 0x020617, 1.3);
+                runtime.scene.add(hemisphereLight);
+
+                const directionalLight = new THREE.DirectionalLight(0xf8fbff, 1.5);
+                directionalLight.position.set(12, 24, 8);
+                directionalLight.castShadow = true;
+                directionalLight.shadow.mapSize.width = 1024;
+                directionalLight.shadow.mapSize.height = 1024;
+                runtime.scene.add(directionalLight);
+
+                const rimLight = new THREE.PointLight(0x60a5fa, 18, 120, 2);
+                rimLight.position.set(0, 10, -32);
+                runtime.scene.add(rimLight);
+
+                buildSkyBackdrop();
+
+                runtime.trackTexture = createTrackTexture();
+                const trackMaterial = new THREE.MeshStandardMaterial({
+                    map: runtime.trackTexture,
+                    roughness: 0.72,
+                    metalness: 0.28
+                });
+                runtime.track = new THREE.Mesh(new THREE.PlaneGeometry(15, 2000), trackMaterial);
+                runtime.track.rotation.x = -Math.PI / 2;
+                runtime.track.position.z = -900;
+                runtime.track.receiveShadow = true;
+                runtime.scene.add(runtime.track);
+
+                buildLaneRails();
+                buildSpeedLines();
+                buildAudience();
+                buildPlayer();
+                attachGameplayInputs();
+            }
+
+            function createTrackTexture() {
+                const canvas = document.createElement("canvas");
+                canvas.width = 512;
+                canvas.height = 1024;
+                const context = canvas.getContext("2d");
+
+                context.fillStyle = "#1e293b";
+                context.fillRect(0, 0, 512, 1024);
+                const gradient = context.createLinearGradient(0, 0, 512, 1024);
+                gradient.addColorStop(0, "#0f172a");
+                gradient.addColorStop(0.5, "#1e293b");
+                gradient.addColorStop(1, "#111827");
+                context.fillStyle = gradient;
+                context.fillRect(0, 0, 512, 1024);
+
+                context.fillStyle = "#2563eb";
+                context.fillRect(0, 0, 18, 1024);
+                context.fillRect(494, 0, 18, 1024);
+
+                context.fillStyle = "rgba(96, 165, 250, 0.3)";
+                for (let i = 0; i < 1024; i += 120) {
+                    context.fillRect(28, i, 456, 18);
+                }
+
+                context.setLineDash([44, 28]);
+                context.strokeStyle = "rgba(255,255,255,0.95)";
+                context.lineWidth = 10;
+                context.beginPath();
+                context.moveTo(256, 0);
+                context.lineTo(256, 1024);
+                context.stroke();
+
+                const texture = new THREE.CanvasTexture(canvas);
+                texture.wrapS = THREE.RepeatWrapping;
+                texture.wrapT = THREE.RepeatWrapping;
+                texture.repeat.set(1, 100);
+                return texture;
+            }
+
+            function buildSkyBackdrop() {
+                runtime.skyGroup = new THREE.Group();
+                runtime.skyOrbs = [];
+                runtime.stars = [];
+
+                const dome = new THREE.Mesh(
+                    new THREE.SphereGeometry(220, 32, 32),
+                    new THREE.MeshBasicMaterial({
+                        color: 0x091225,
+                        side: THREE.BackSide
+                    })
+                );
+                runtime.skyGroup.add(dome);
+
+                const moon = new THREE.Mesh(
+                    new THREE.SphereGeometry(6, 24, 24),
+                    new THREE.MeshBasicMaterial({ color: 0xdbeafe })
+                );
+                moon.position.set(-26, 28, -90);
+                runtime.skyGroup.add(moon);
+
+                const moonHalo = new THREE.Mesh(
+                    new THREE.SphereGeometry(9, 24, 24),
+                    new THREE.MeshBasicMaterial({
+                        color: 0x60a5fa,
+                        transparent: true,
+                        opacity: 0.16
+                    })
+                );
+                moonHalo.position.copy(moon.position);
+                runtime.skyGroup.add(moonHalo);
+
+                const orbColors = [0x38bdf8, 0x818cf8, 0xf472b6, 0x67e8f9];
+                for (let i = 0; i < 6; i += 1) {
+                    const orb = new THREE.Mesh(
+                        new THREE.SphereGeometry(2 + Math.random() * 1.8, 18, 18),
+                        new THREE.MeshBasicMaterial({
+                            color: orbColors[i % orbColors.length],
+                            transparent: true,
+                            opacity: 0.16 + Math.random() * 0.1
+                        })
+                    );
+                    orb.position.set(
+                        (Math.random() - 0.5) * 100,
+                        16 + Math.random() * 20,
+                        -40 - Math.random() * 90
+                    );
+                    orb.userData.floatOffset = Math.random() * Math.PI * 2;
+                    orb.userData.baseY = orb.position.y;
+                    runtime.skyGroup.add(orb);
+                    runtime.skyOrbs.push(orb);
+                }
+
+                const starGeometry = new THREE.BufferGeometry();
+                const starPositions = [];
+                for (let i = 0; i < 220; i += 1) {
+                    starPositions.push(
+                        (Math.random() - 0.5) * 220,
+                        12 + Math.random() * 70,
+                        -20 - Math.random() * 180
+                    );
+                }
+                starGeometry.setAttribute("position", new THREE.Float32BufferAttribute(starPositions, 3));
+                const stars = new THREE.Points(
+                    starGeometry,
+                    new THREE.PointsMaterial({
+                        color: 0xe0f2fe,
+                        size: 0.8,
+                        transparent: true,
+                        opacity: 0.9
+                    })
+                );
+                runtime.skyGroup.add(stars);
+                runtime.stars.push(stars);
+                runtime.scene.add(runtime.skyGroup);
+            }
+
+            function buildLaneRails() {
+                runtime.laneRails = [];
+                const railMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x60a5fa,
+                    emissive: 0x1d4ed8,
+                    emissiveIntensity: 0.8,
+                    metalness: 0.4,
+                    roughness: 0.32
+                });
+
+                for (let side = -1; side <= 1; side += 2) {
+                    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 2000), railMaterial);
+                    rail.position.set(side * 7.7, 0.18, -900);
+                    rail.castShadow = true;
+                    runtime.scene.add(rail);
+                    runtime.laneRails.push(rail);
+                }
+
+                for (let i = 0; i < 44; i += 1) {
+                    const postGeometry = new THREE.CylinderGeometry(0.08, 0.08, 2.8, 10);
+                    const postMaterial = new THREE.MeshStandardMaterial({
+                        color: 0x94a3b8,
+                        metalness: 0.7,
+                        roughness: 0.3
+                    });
+                    const lightMaterial = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+
+                    for (let side = -1; side <= 1; side += 2) {
+                        const post = new THREE.Group();
+                        const pole = new THREE.Mesh(postGeometry, postMaterial);
+                        pole.position.y = 1.4;
+                        post.add(pole);
+
+                        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), lightMaterial);
+                        bulb.position.y = 2.8;
+                        post.add(bulb);
+
+                        post.position.set(side * 8.3, 0, -40 - i * 42);
+                        post.rotation.y = side === 1 ? Math.PI / 14 : -Math.PI / 14;
+                        runtime.scene.add(post);
+                        runtime.laneRails.push(post);
+                    }
+                }
+            }
+
+            function buildSpeedLines() {
+                runtime.speedLines = [];
+                const geometry = new THREE.BoxGeometry(0.2, 0.2, 10);
+                const material = new THREE.MeshBasicMaterial({
+                    color: 0x60a5fa,
+                    transparent: true,
+                    opacity: 0.5
+                });
+
+                for (let i = 0; i < 40; i += 1) {
+                    const line = new THREE.Mesh(geometry, material);
+                    resetSpeedLine(line);
+                    line.position.z = Math.random() * -150;
+                    runtime.scene.add(line);
+                    runtime.speedLines.push(line);
+                }
+            }
+
+            function buildAudience() {
+                runtime.audienceMembers = [];
+                const colors = [0xef4444, 0x3b82f6, 0xfacc15, 0x10b981, 0x8b5cf6, 0xf97316];
+
+                for (let i = 0; i < 30; i += 1) {
+                    const viewer = createViewer(colors[Math.floor(Math.random() * colors.length)]);
+                    resetViewer(viewer);
+                    viewer.position.z = -Math.random() * 150;
+                    runtime.scene.add(viewer);
+                    runtime.audienceMembers.push(viewer);
+                }
+            }
+
+            function createViewer(color) {
+                const group = new THREE.Group();
+                const bodyMaterial = new THREE.MeshStandardMaterial({
+                    color: color,
+                    metalness: 0.18,
+                    roughness: 0.55
+                });
+                const headMaterial = new THREE.MeshStandardMaterial({ color: 0xffdbac });
+
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.15, 0.42), bodyMaterial);
+                body.position.y = 0.75;
+                group.add(body);
+
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), headMaterial);
+                head.position.y = 1.62;
+                group.add(head);
+
+                const armGeometry = new THREE.BoxGeometry(0.16, 0.8, 0.16);
+                const leftArm = new THREE.Mesh(armGeometry, bodyMaterial);
+                leftArm.position.set(-0.55, 0.85, 0);
+                group.add(leftArm);
+
+                const rightArm = new THREE.Mesh(armGeometry, bodyMaterial);
+                rightArm.position.set(0.55, 0.85, 0);
+                group.add(rightArm);
+
+                const cheer = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.9, 0.28),
+                    new THREE.MeshBasicMaterial({
+                        color: 0xf8fafc,
+                        transparent: true,
+                        opacity: 0.8,
+                        side: THREE.DoubleSide
+                    })
+                );
+                cheer.position.set(0, 2.25, 0);
+                group.add(cheer);
+
+                group.userData.leftArm = leftArm;
+                group.userData.rightArm = rightArm;
+                group.userData.cheer = cheer;
+                group.userData.jumpOffset = Math.random() * Math.PI * 2;
+                return group;
+            }
+
+            function resetViewer(viewer) {
+                const side = Math.random() > 0.5 ? 1 : -1;
+                viewer.position.x = (Math.random() * 5 + 7.5) * side;
+                viewer.position.y = 0;
+                viewer.position.z = -150;
+                viewer.rotation.y = side === 1 ? -Math.PI / 2 : Math.PI / 2;
+            }
+
+            function resetSpeedLine(line) {
+                const side = Math.random() > 0.5 ? 1 : -1;
+                line.position.x = (Math.random() * 15 + 6) * side;
+                line.position.y = Math.random() * 15;
+                line.position.z = -150;
+                line.scale.z = Math.random() * 2 + 0.5;
+            }
+
+            function buildPlayer() {
+                runtime.player = new THREE.Group();
+
+                const suitMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x22c55e,
+                    metalness: 0.42,
+                    roughness: 0.34
+                });
+                const accentMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x38bdf8,
+                    emissive: 0x0ea5e9,
+                    emissiveIntensity: 0.35,
+                    metalness: 0.5,
+                    roughness: 0.28
+                });
+                const skinMaterial = new THREE.MeshStandardMaterial({ color: 0xf4c7a1 });
+                const darkMaterial = new THREE.MeshStandardMaterial({
+                    color: 0x0f172a,
+                    metalness: 0.38,
+                    roughness: 0.3
+                });
+
+                const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.35, 0.62), suitMaterial);
+                torso.position.y = 1.95;
+                torso.castShadow = true;
+                runtime.player.add(torso);
+
+                const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.7, 0.68), accentMaterial);
+                chestCore.position.set(0, 1.96, 0.04);
+                chestCore.castShadow = true;
+                runtime.player.add(chestCore);
+
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 18, 18), skinMaterial);
+                head.position.y = 3.0;
+                head.castShadow = true;
+                runtime.player.add(head);
+
+                const visor = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.52, 0.16, 0.2),
+                    new THREE.MeshStandardMaterial({
+                        color: 0x7dd3fc,
+                        emissive: 0x38bdf8,
+                        emissiveIntensity: 0.55,
+                        transparent: true,
+                        opacity: 0.9
+                    })
+                );
+                visor.position.set(0, 3.02, 0.28);
+                runtime.player.add(visor);
+
+                const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.02, 0.24), suitMaterial);
+                leftArm.position.set(-0.72, 2.02, 0);
+                leftArm.castShadow = true;
+                runtime.player.add(leftArm);
+
+                const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.02, 0.24), suitMaterial);
+                rightArm.position.set(0.72, 2.02, 0);
+                rightArm.castShadow = true;
+                runtime.player.add(rightArm);
+
+                const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.22, 0.34), darkMaterial);
+                leftLeg.position.set(-0.26, 0.72, 0);
+                leftLeg.castShadow = true;
+                runtime.player.add(leftLeg);
+
+                const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.22, 0.34), darkMaterial);
+                rightLeg.position.set(0.26, 0.72, 0);
+                rightLeg.castShadow = true;
+                runtime.player.add(rightLeg);
+
+                const leftFoot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.72), accentMaterial);
+                leftFoot.position.set(-0.26, 0.07, 0.16);
+                leftFoot.castShadow = true;
+                runtime.player.add(leftFoot);
+
+                const rightFoot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.72), accentMaterial);
+                rightFoot.position.set(0.26, 0.07, 0.16);
+                rightFoot.castShadow = true;
+                runtime.player.add(rightFoot);
+
+                const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), skinMaterial);
+                leftHand.position.set(-0.72, 1.42, 0);
+                runtime.player.add(leftHand);
+
+                const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), skinMaterial);
+                rightHand.position.set(0.72, 1.42, 0);
+                runtime.player.add(rightHand);
+
+                runtime.limbs = { leftArm, rightArm, leftLeg, rightLeg, leftFoot, rightFoot, leftHand, rightHand, visor };
+                runtime.scene.add(runtime.player);
+            }
+
+            function attachGameplayInputs() {
+                const resizeHandler = function () {
+                    if (!runtime.camera || !runtime.renderer) return;
+                    runtime.camera.aspect = window.innerWidth / window.innerHeight;
+                    runtime.camera.updateProjectionMatrix();
+                    runtime.renderer.setSize(window.innerWidth, window.innerHeight);
+                };
+
+                const keyHandler = function (event) {
+                    if (event.key === "ArrowLeft") state.targetX = -LANE_X;
+                    if (event.key === "ArrowRight") state.targetX = LANE_X;
+                };
+
+                const pointerHandler = function (clientX) {
+                    state.targetX = clientX / window.innerWidth < 0.5 ? -LANE_X : LANE_X;
+                };
+
+                const mouseHandler = function (event) {
+                    pointerHandler(event.clientX);
+                };
+
+                const touchHandler = function (event) {
+                    if (!event.touches || !event.touches[0]) return;
+                    pointerHandler(event.touches[0].clientX);
+                };
+
+                window.addEventListener("resize", resizeHandler);
+                window.addEventListener("keydown", keyHandler);
+                dom.gameCanvasContainer.addEventListener("mousedown", mouseHandler);
+                dom.gameCanvasContainer.addEventListener("touchstart", touchHandler, { passive: true });
+
+                runtime.windowListeners.push(["resize", resizeHandler], ["keydown", keyHandler]);
+                runtime.canvasListeners.push(["mousedown", mouseHandler], ["touchstart", touchHandler]);
+            }
+
+            function initializePoseTracking() {
+                if (!runtime.mediaStream) {
+                    console.warn("摄像头未授权，继续使用键盘与触控控制。");
+                    return;
+                }
+
+                if (typeof Pose === "undefined") {
+                    console.warn("体感库未加载，继续使用键盘与触控控制。");
+                    return;
+                }
+
+                try {
+                    dom.webcamVideo.play().catch(function () {});
+
+                    runtime.pose = new Pose({
+                        locateFile: function (file) {
+                            return "https://cdn.jsdelivr.net/npm/@mediapipe/pose/" + file;
+                        }
+                    });
+
+                    runtime.pose.setOptions({
+                        modelComplexity: 1,
+                        smoothLandmarks: true,
+                        minDetectionConfidence: 0.5
+                    });
+
+                    runtime.pose.onResults(function (results) {
+                        if (!results.poseLandmarks) return;
+
+                        const leftShoulder = results.poseLandmarks[11];
+                        const rightShoulder = results.poseLandmarks[12];
+                        const nose = results.poseLandmarks[0];
+                        let referenceX = null;
+
+                        if (leftShoulder && rightShoulder) {
+                            referenceX = (leftShoulder.x + rightShoulder.x) / 2;
+                        } else if (nose) {
+                            referenceX = nose.x;
+                        }
+
+                        if (referenceX === null) return;
+
+                        const mirroredX = 1 - referenceX;
+                        if (mirroredX <= 0.44) {
+                            state.targetX = -LANE_X;
+                        } else if (mirroredX >= 0.56) {
+                            state.targetX = LANE_X;
+                        }
+                    });
+
+                    startPoseLoop();
+                } catch (error) {
+                    console.warn("体感追踪初始化失败，已回退到键盘/点击控制：", error);
+                }
+            }
+
+            async function requestCameraAccess(forceRetry) {
+                if (runtime.mediaStream && runtime.cameraAccessGranted) {
+                    if (!dom.webcamVideo.srcObject) {
+                        dom.webcamVideo.srcObject = runtime.mediaStream;
+                    }
+                    return runtime.mediaStream;
+                }
+
+                if (runtime.cameraAccessRequested && !forceRetry) return null;
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    console.warn("当前浏览器不支持摄像头访问，继续使用键盘与触控控制。");
+                    return null;
+                }
+
+                runtime.cameraAccessRequested = true;
+
+                try {
+                    let stream = null;
+
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: {
+                                width: { ideal: 480 },
+                                height: { ideal: 360 },
+                                facingMode: { ideal: "user" }
+                            },
+                            audio: false
+                        });
+                    } catch (primaryError) {
+                        console.warn("首选摄像头参数失败，尝试兼容模式：", primaryError);
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: true,
+                            audio: false
+                        });
+                    }
+
+                    runtime.mediaStream = stream;
+                    runtime.cameraAccessGranted = true;
+                    dom.webcamVideo.srcObject = stream;
+
+                    try {
+                        await dom.webcamVideo.play();
+                    } catch (playError) {
+                        console.warn("摄像头预览自动播放失败，但授权已成功：", playError);
+                    }
+                    return stream;
+                } catch (error) {
+                    runtime.cameraAccessGranted = false;
+                    console.warn("摄像头授权失败，继续使用键盘与触控控制：", error);
+                    return null;
+                } finally {
+                    runtime.cameraAccessRequested = false;
+                }
+            }
+
+            function releaseCameraStream() {
+                if (!runtime.mediaStream) return;
+                runtime.mediaStream.getTracks().forEach(function (track) {
+                    track.stop();
+                });
+                runtime.mediaStream = null;
+                runtime.cameraAccessGranted = false;
+                runtime.cameraAccessRequested = false;
+                dom.webcamVideo.srcObject = null;
+            }
+
+            function startPoseLoop() {
+                if (!runtime.pose || !runtime.mediaStream) return;
+
+                if (runtime.poseFrameId) {
+                    cancelAnimationFrame(runtime.poseFrameId);
+                    runtime.poseFrameId = null;
+                }
+
+                const tick = async function () {
+                    if (state.isGameOver || !runtime.pose || !runtime.mediaStream) {
+                        runtime.poseFrameId = null;
+                        return;
+                    }
+
+                    if (dom.webcamVideo.readyState < 2) {
+                        runtime.poseFrameId = requestAnimationFrame(tick);
+                        return;
+                    }
+
+                    if (runtime.poseBusy) {
+                        runtime.poseFrameId = requestAnimationFrame(tick);
+                        return;
+                    }
+
+                    try {
+                        runtime.poseBusy = true;
+                        await runtime.pose.send({ image: dom.webcamVideo });
+                    } catch (error) {
+                        console.warn("体感帧处理失败：", error);
+                    } finally {
+                        runtime.poseBusy = false;
+                    }
+
+                    runtime.poseFrameId = requestAnimationFrame(tick);
+                };
+
+                runtime.poseFrameId = requestAnimationFrame(tick);
+            }
+
+            function createLabelTexture(text, backgroundColor) {
+                const canvas = document.createElement("canvas");
+                canvas.width = 1024;
+                canvas.height = 512;
+                const context = canvas.getContext("2d");
+
+                const gradient = context.createLinearGradient(0, 0, 1024, 512);
+                gradient.addColorStop(0, backgroundColor);
+                gradient.addColorStop(1, "#0f172a");
+                context.fillStyle = gradient;
+                context.fillRect(0, 0, 1024, 512);
+
+                context.fillStyle = "rgba(255,255,255,0.1)";
+                context.fillRect(0, 0, 1024, 120);
+
+                context.strokeStyle = "rgba(255, 255, 255, 0.8)";
+                context.lineWidth = 20;
+                context.strokeRect(18, 18, 988, 476);
+
+                context.strokeStyle = "rgba(255, 255, 255, 0.22)";
+                context.lineWidth = 48;
+                context.strokeRect(42, 42, 940, 428);
+
+                context.fillStyle = "white";
+                context.shadowColor = "rgba(15, 23, 42, 0.55)";
+                context.shadowBlur = 24;
+                context.font = "bold 184px sans-serif";
+                context.textAlign = "center";
+                context.textBaseline = "middle";
+                context.fillText(text, 512, 256);
+
+                return new THREE.CanvasTexture(canvas);
+            }
+
+            function spawnItems() {
+                clearItems();
+
+                const currentPair = state.wordList[state.currentIndex];
+                const isCorrectOnLeft = Math.random() < 0.5;
+
+                let wrongIndex = Math.floor(Math.random() * state.wordList.length);
+                while (wrongIndex === state.currentIndex && state.wordList.length > 1) {
+                    wrongIndex = Math.floor(Math.random() * state.wordList.length);
+                }
+
+                const wrongPair = state.wordList[wrongIndex];
+                const boxGeometry = new THREE.BoxGeometry(7, 3.1, 1.25);
+
+                const leftText = isCorrectOnLeft ? currentPair.zh : wrongPair.zh;
+                const leftMaterial = new THREE.MeshStandardMaterial({
+                    map: createLabelTexture(leftText, "#2563eb"),
+                    emissive: "#1e3a8a",
+                    emissiveIntensity: 0.1
+                });
+                const leftMesh = new THREE.Mesh(boxGeometry, leftMaterial);
+                leftMesh.position.set(-LANE_X, 1.5, SPAWN_Z);
+                leftMesh.userData.isCorrect = isCorrectOnLeft;
+                leftMesh.rotation.y = 0.08;
+                leftMesh.castShadow = true;
+
+                const rightText = isCorrectOnLeft ? wrongPair.zh : currentPair.zh;
+                const rightMaterial = new THREE.MeshStandardMaterial({
+                    map: createLabelTexture(rightText, "#ef4444"),
+                    emissive: "#7f1d1d",
+                    emissiveIntensity: 0.1,
+                    metalness: 0.3,
+                    roughness: 0.35
+                });
+                const rightMesh = new THREE.Mesh(boxGeometry, rightMaterial);
+                rightMesh.position.set(LANE_X, 1.5, SPAWN_Z);
+                rightMesh.userData.isCorrect = !isCorrectOnLeft;
+                rightMesh.rotation.y = -0.08;
+                rightMesh.castShadow = true;
+
+                addBarrierDecor(leftMesh, leftMaterial.color.getHex());
+                addBarrierDecor(rightMesh, rightMaterial.color.getHex());
+
+                runtime.scene.add(leftMesh);
+                runtime.scene.add(rightMesh);
+                runtime.items = [leftMesh, rightMesh];
+                syncHud();
+                speakEnglishWord(currentPair.en);
+            }
+
+            function addBarrierDecor(mesh, glowColor) {
+                const glow = new THREE.Mesh(
+                    new THREE.BoxGeometry(7.5, 3.5, 1.5),
+                    new THREE.MeshBasicMaterial({
+                        color: glowColor,
+                        transparent: true,
+                        opacity: 0.12
+                    })
+                );
+                glow.position.z = -0.08;
+                mesh.add(glow);
+
+                const spikeMaterial = new THREE.MeshStandardMaterial({
+                    color: 0xe2e8f0,
+                    metalness: 0.7,
+                    roughness: 0.25
+                });
+                for (let i = -2; i <= 2; i += 1) {
+                    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 10), spikeMaterial);
+                    spike.position.set(i * 1.2, 1.9, 0.52);
+                    spike.rotation.x = Math.PI / 2;
+                    mesh.add(spike);
+                }
+
+                const baseLight = new THREE.Mesh(
+                    new THREE.BoxGeometry(6.6, 0.18, 1.34),
+                    new THREE.MeshBasicMaterial({
+                        color: glowColor,
+                        transparent: true,
+                        opacity: 0.35
+                    })
+                );
+                baseLight.position.set(0, -1.4, 0.02);
+                mesh.add(baseLight);
+            }
+
+            function clearItems() {
+                runtime.items.forEach(function (item) {
+                    if (item.material && item.material.map) {
+                        item.material.map.dispose();
+                    }
+                    if (item.material && typeof item.material.dispose === "function") {
+                        item.material.dispose();
+                    }
+                    if (item.geometry && typeof item.geometry.dispose === "function") {
+                        item.geometry.dispose();
+                    }
+                    runtime.scene && runtime.scene.remove(item);
+                });
+                runtime.items = [];
+            }
+
+            function createCoinExplosion(position) {
+                const group = new THREE.Group();
+                const geometry = new THREE.CylinderGeometry(0.2, 0.2, 0.05, 8);
+                const material = new THREE.MeshStandardMaterial({
+                    color: 0xffd700,
+                    metalness: 0.8,
+                    roughness: 0.2
+                });
+
+                for (let i = 0; i < 12; i += 1) {
+                    const coin = new THREE.Mesh(geometry, material);
+                    coin.position.copy(position);
+                    coin.rotation.set(Math.random(), Math.random(), Math.random());
+                    coin.userData.velocity = new THREE.Vector3(
+                        (Math.random() - 0.5) * 0.5,
+                        Math.random() * 0.5 + 0.2,
+                        (Math.random() - 0.5) * 0.5
+                    );
+                    coin.userData.rotationSpeed = Math.random() * 0.3;
+                    group.add(coin);
+                }
+
+                runtime.scene.add(group);
+                runtime.particles.push(group);
+
+                setTimeout(function () {
+                    runtime.scene && runtime.scene.remove(group);
+                    runtime.particles = runtime.particles.filter(function (particleGroup) {
+                        return particleGroup !== group;
+                    });
+                }, 1200);
+            }
+
+            function handleCollision(isCorrect) {
+                if (state.isGameOver) return;
+
+                const currentPair = state.wordList[state.currentIndex];
+
+                if (isCorrect) {
+                    state.score += 10;
+                    dom.flashOverlay.style.backgroundColor = "rgba(59, 130, 246, 0.3)";
+                    playSound("success");
+                    if (runtime.player) {
+                        createCoinExplosion(runtime.player.position.clone().add(new THREE.Vector3(0, 2, 0)));
+                    }
+                } else {
+                    state.score -= 5;
+                    state.wrongWordsThisRun.push(currentPair);
+                    dom.flashOverlay.style.backgroundColor = "rgba(239, 68, 68, 0.5)";
+                    dom.body.classList.add("is-shaking");
+                    playSound("error");
+                    setTimeout(function () {
+                        dom.body.classList.remove("is-shaking");
+                    }, 300);
+                }
+
+                dom.hudScore.textContent = String(state.score);
+                setTimeout(function () {
+                    dom.flashOverlay.style.backgroundColor = "transparent";
+                }, 250);
+
+                advanceWord();
+            }
+
+            function advanceWord() {
+                state.currentIndex += 1;
+                if (state.currentIndex >= state.wordList.length) {
+                    finishGame();
+                    return;
+                }
+                spawnItems();
+            }
+
+            function finishGame() {
+                state.isGameOver = true;
+                if (runtime.animationFrameId) {
+                    cancelAnimationFrame(runtime.animationFrameId);
+                    runtime.animationFrameId = null;
+                }
+
+                dom.finalScore.textContent = String(state.score);
+                mergeWrongWordBank(state.wrongWordsThisRun);
+                renderWrongWordBank();
+                stopMusic(true);
+                switchView("gameover");
+            }
+
+            function getWrongWordBank() {
+                try {
+                    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+                } catch (error) {
+                    console.warn("错题库读取失败，将重置为空。", error);
+                    return [];
+                }
+            }
+
+            function mergeWrongWordBank(words) {
+                const bank = getWrongWordBank();
+                words.forEach(function (word) {
+                    const exists = bank.some(function (item) {
+                        return item.en === word.en && item.zh === word.zh;
+                    });
+                    if (!exists) bank.push(word);
+                });
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(bank));
+            }
+
+            function renderWrongWordBank() {
+                const bank = getWrongWordBank();
+                if (!bank.length) {
+                    dom.wrongWordsSection.classList.add("hidden");
+                    dom.wrongWordsList.innerHTML = "";
+                    return;
+                }
+
+                dom.wrongWordsSection.classList.remove("hidden");
+                dom.wrongWordsList.innerHTML = bank.map(function (word) {
+                    return '<div class="flex items-center justify-between border-b border-slate-700/50 py-2 last:border-0">' +
+                        '<span class="font-bold text-white">' + escapeHtml(word.en) + '</span>' +
+                        '<span class="text-slate-400">' + escapeHtml(word.zh) + '</span>' +
+                    '</div>';
+                }).join("");
+            }
+
+            function copyWrongWords() {
+                const bank = getWrongWordBank();
+                if (!bank.length) {
+                    alert("当前没有可复制的错题。");
+                    return;
+                }
+
+                const text = bank.map(function (word) {
+                    return word.en + " " + word.zh;
+                }).join("\n");
+
+                navigator.clipboard.writeText(text).then(function () {
+                    const label = dom.copyButton.querySelector("span");
+                    const previousText = label.textContent;
+                    label.textContent = "已复制！";
+                    dom.copyButton.classList.add("bg-emerald-600");
+
+                    setTimeout(function () {
+                        label.textContent = previousText;
+                        dom.copyButton.classList.remove("bg-emerald-600");
+                    }, 2000);
+                }).catch(function (error) {
+                    console.warn("复制失败：", error);
+                    alert("复制失败，请检查浏览器权限。");
+                });
+            }
+
+            function escapeHtml(value) {
+                return String(value)
+                    .replaceAll("&", "&amp;")
+                    .replaceAll("<", "&lt;")
+                    .replaceAll(">", "&gt;")
+                    .replaceAll('"', "&quot;")
+                    .replaceAll("'", "&#39;");
+            }
+
+            function getGameSpeed() {
+                return 2 / state.missionTime;
+            }
+
+            function gameLoop() {
+                if (state.isGameOver) return;
+
+                runtime.animationFrameId = requestAnimationFrame(gameLoop);
+
+                const speed = getGameSpeed();
+                const time = Date.now() * 0.01 * (speed / 0.4);
+                const jumpClock = Date.now() * 0.005;
+
+                if (runtime.trackTexture) {
+                    runtime.trackTexture.offset.y += speed * 0.05;
+                }
+
+                runtime.speedLines.forEach(function (line) {
+                    line.position.z += speed * 1.5;
+                    if (line.position.z > 20) resetSpeedLine(line);
+                });
+
+                runtime.audienceMembers.forEach(function (viewer) {
+                    viewer.position.z += speed;
+                    viewer.position.y = Math.max(0, Math.sin(jumpClock + viewer.userData.jumpOffset) * 0.5);
+                    if (viewer.userData.leftArm) {
+                        viewer.userData.leftArm.rotation.z = Math.sin(jumpClock * 1.8 + viewer.userData.jumpOffset) * 0.7;
+                        viewer.userData.rightArm.rotation.z = -Math.sin(jumpClock * 1.8 + viewer.userData.jumpOffset) * 0.7;
+                    }
+                    if (viewer.userData.cheer) {
+                        viewer.userData.cheer.lookAt(runtime.camera.position);
+                    }
+                    if (viewer.position.z > 20) resetViewer(viewer);
+                });
+
+                if (runtime.player && runtime.limbs) {
+                    runtime.player.position.x += (state.targetX - runtime.player.position.x) * LERP_FACTOR;
+                    const cycle = Math.sin(time);
+                    const stride = Math.max(0.75, speed / 0.4);
+                    runtime.limbs.leftLeg.rotation.x = cycle * 0.8;
+                    runtime.limbs.rightLeg.rotation.x = -cycle * 0.8;
+                    runtime.limbs.leftArm.rotation.x = -cycle * 0.95;
+                    runtime.limbs.rightArm.rotation.x = cycle * 0.95;
+                    runtime.limbs.leftArm.rotation.z = 0.2 + Math.abs(cycle) * 0.18;
+                    runtime.limbs.rightArm.rotation.z = -0.2 - Math.abs(cycle) * 0.18;
+                    runtime.limbs.leftFoot.rotation.x = -cycle * 0.34;
+                    runtime.limbs.rightFoot.rotation.x = cycle * 0.34;
+                    runtime.limbs.leftHand.position.y = 1.42 - cycle * 0.26;
+                    runtime.limbs.rightHand.position.y = 1.42 + cycle * 0.26;
+                    runtime.limbs.visor.material.emissiveIntensity = 0.38 + (Math.abs(cycle) * 0.22);
+                    runtime.player.rotation.z = (state.targetX - runtime.player.position.x) * 0.035;
+                    runtime.player.position.y = Math.abs(cycle) * 0.22 + Math.sin(time * 2) * 0.05;
+                    runtime.player.scale.y = 1 + Math.abs(cycle) * 0.03 * stride;
+                }
+
+                runtime.skyOrbs.forEach(function (orb) {
+                    orb.position.y = orb.userData.baseY + Math.sin(jumpClock * 0.35 + orb.userData.floatOffset) * 1.8;
+                    orb.position.x += Math.sin(jumpClock * 0.08 + orb.userData.floatOffset) * 0.01;
+                });
+
+                runtime.particles.forEach(function (group) {
+                    group.children.forEach(function (coin) {
+                        coin.position.add(coin.userData.velocity);
+                        coin.userData.velocity.y -= 0.015;
+                        coin.rotation.x += coin.userData.rotationSpeed;
+                    });
+                });
+
+                for (let i = 0; i < runtime.items.length; i += 1) {
+                    const item = runtime.items[i];
+                    item.position.z += speed;
+
+                    if (Math.abs(item.position.z - PLAYER_Z) < 1.0 && runtime.player) {
+                        const distance = Math.abs(item.position.x - runtime.player.position.x);
+                        if (distance < COLLISION_THRESHOLD) {
+                            handleCollision(Boolean(item.userData.isCorrect));
+                            break;
+                        }
+                    }
+                }
+
+                if (runtime.items.length && runtime.items[0].position.z > 10) {
+                    advanceWord();
+                }
+
+                if (runtime.renderer && runtime.scene && runtime.camera) {
+                    runtime.renderer.render(runtime.scene, runtime.camera);
+                }
+            }
+
+            function cleanupSession() {
+                state.isGameOver = true;
+                stopSpeech();
+
+                if (runtime.animationFrameId) {
+                    cancelAnimationFrame(runtime.animationFrameId);
+                    runtime.animationFrameId = null;
+                }
+
+                if (runtime.poseFrameId) {
+                    cancelAnimationFrame(runtime.poseFrameId);
+                    runtime.poseFrameId = null;
+                }
+                runtime.poseBusy = false;
+
+                runtime.windowListeners.forEach(function (entry) {
+                    window.removeEventListener(entry[0], entry[1]);
+                });
+                runtime.windowListeners = [];
+
+                runtime.canvasListeners.forEach(function (entry) {
+                    dom.gameCanvasContainer.removeEventListener(entry[0], entry[1]);
+                });
+                runtime.canvasListeners = [];
+
+                runtime.pose = null;
+
+                clearItems();
+
+                runtime.particles.forEach(function (group) {
+                    runtime.scene && runtime.scene.remove(group);
+                });
+                runtime.particles = [];
+                runtime.speedLines = [];
+                runtime.audienceMembers = [];
+                runtime.skyOrbs = [];
+                runtime.stars = [];
+                runtime.laneRails = [];
+                runtime.skyGroup = null;
+                runtime.player = null;
+                runtime.limbs = null;
+                runtime.track = null;
+                runtime.trackTexture = null;
+
+                if (runtime.renderer) {
+                    runtime.renderer.dispose();
+                    if (runtime.renderer.domElement && runtime.renderer.domElement.parentNode) {
+                        runtime.renderer.domElement.parentNode.removeChild(runtime.renderer.domElement);
+                    }
+                }
+
+                while (dom.gameCanvasContainer.firstChild) {
+                    dom.gameCanvasContainer.removeChild(dom.gameCanvasContainer.firstChild);
+                }
+
+                runtime.scene = null;
+                runtime.camera = null;
+                runtime.renderer = null;
+
+                dom.flashOverlay.style.backgroundColor = "transparent";
+                dom.hudScore.textContent = "0";
+                stopMusic(false);
+            }
+
+            initialize();
+        })();
+    </script>
+</body>
+</html>
